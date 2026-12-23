@@ -24,6 +24,7 @@ LISTELER = [  # README'lerinden GitHub bağlantısı toplanan listeler
 ]
 TOPLU = [HAM + "/Chat2AnyLLM/awesome-repo-configs/main/" + f
          for f in ("skill_repos.json", "plugin_repos.json")]
+SITE_HARITASI = "https://claudemarketplaces.com/sitemaps/skills-0.xml"  # /skills/sahip/depo/ad
 EK = [  # listelerden bağımsız olarak her zaman taranan depolar
     "anthropics/skills", "anthropics/claude-plugins-official", "anthropics/claude-code",
     "anthropics/knowledge-work-plugins", "anthropics/financial-services",
@@ -72,6 +73,11 @@ def depolari_topla():
             sahip, ad = v.get("owner") or v.get("repoOwner"), v.get("repoName") or v.get("name")
             if sahip and ad:
                 hepsi.add(sade(f"{sahip}/{ad}"))
+    try:  # bu site bazı bulut ortamlarında engelli olabilir; o durumda atlanır
+        harita = getir(SITE_HARITASI).decode("utf-8", "replace")
+        hepsi |= {sade(d) for d in re.findall(r"/skills/([\w-]+/[\w.-]+)/", harita)}
+    except (urllib.error.URLError, OSError) as e:
+        print(f"uyarı: claudemarketplaces.com okunamadı ({e})", file=sys.stderr)
     return secili, hepsi | secili
 
 
