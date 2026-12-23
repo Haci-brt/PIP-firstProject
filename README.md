@@ -34,4 +34,6 @@ python3 $K kur anthropics/skills:skills/pdf
 python3 $K kaldir anthropics/skills:skills/pdf
 ```
 
-Kataloğu yenilemek için: `python3 .claude/skills/asistan/scripts/katalog_olustur.py --onbellek /tmp/katalog` (binlerce depo tarar, birkaç GB geçici disk ister).
+Kataloğu yenilemek için: `python3 .claude/skills/asistan/scripts/katalog_olustur.py --onbellek /tmp/katalog` (on binlerce depo tarar; bir saati bulabilir, yaklaşık 10 GB geçici disk ister).
+
+Skill üst verisinin bir kısmı [claude-skill-registry](https://github.com/majiayu000/claude-skill-registry) ve [agent-skills-corpus](https://github.com/lawrence3699/agent-skills-corpus) projelerinden gelir. İlkinin zararlı içerik bildirilen depolar için tuttuğu engel listesi de uygulanır; o depolar kataloğa alınmaz.

@@ -43,10 +43,16 @@ def dur(mesaj):
     sys.exit("HATA: " + mesaj)
 
 
-def yukle(tur):
+def yukle(tur, terimler=None):
+    """Kayıtları okur; terim verilirse hiçbirini içermeyen satır için None döner."""
     ad = {"skill": "skiller", "plugin": "pluginler"}[tur]
     with lzma.open(VERI / f"{ad}.jsonl.xz", "rt", encoding="utf-8") as f:
         for satir in f:
+            if terimler:
+                kucuk = satir.lower()
+                if not any(t in kucuk for t in terimler):
+                    yield None
+                    continue
             k = json.loads(satir)
             k["tur"] = tur
             yield k
@@ -76,8 +82,10 @@ def ara(o):
         dur("geçerli güven etiketleri: " + ", ".join(GUVEN))
     adaylar, gecen, toplam = [], dict.fromkeys(terimler, 0), 0
     for tur in ([o.tur] if o.tur else ["plugin", "skill"]):
-        for k in yukle(tur):
+        for k in yukle(tur, terimler):
             toplam += 1
+            if k is None:
+                continue
             ad, acik = parcala(k["n"]), parcala(k["d"])
             puan = {}
             for t in terimler:
@@ -99,6 +107,7 @@ def ara(o):
         kapsama = sum(idf[t] for t in puan) / tam
         p = sum(idf[t] * v for t, v in puan.items()) * kapsama ** 2
         p *= GUVEN[k["g"]][0] * (1 + .08 * math.log(k["k"])) / (1 + .04 * uz)
+        p *= 1 + .03 * math.log(1 + k.get("y", 0))  # yıldız: zayıf bir kalite işareti
         sonuc.append((p, k))
     sonuc.sort(key=lambda x: (-x[0], kimlik(x[1])))
     if o.json:
@@ -106,7 +115,8 @@ def ara(o):
                                  for p, k in sonuc[:o.n]], ensure_ascii=False, indent=1))
     print(f"{len(sonuc)} eşleşme, ilk {min(o.n, len(sonuc))}:\n")
     for i, (p, k) in enumerate(sonuc[:o.n], 1):
-        print(f"{i}. [{k['tur']}] {k['n']}  ({k['g']}, {k['k']} kaynakta)\n"
+        print(f"{i}. [{k['tur']}] {k['n']}  ({k['g']}, {k['k']} kaynakta"
+              f"{', ' + format(k['y'], ',').replace(',', '.') + ' yıldız' if k.get('y') else ''})\n"
               f"   kimlik: {kimlik(k)}\n   {k['d'] or '(açıklama yok)'}")
 
 

@@ -8,7 +8,7 @@
 Yalnız marketplace.json ve SKILL.md dosyaları okunur; hiçbir üçüncü taraf kodu
 çalıştırılmaz. Yarıda kesilirse aynı önbellekle kaldığı yerden devam eder.
 """
-import argparse, collections, datetime, json, lzma, os, re, shutil, subprocess, sys
+import argparse, collections, datetime, gzip, hashlib, json, lzma, os, re, shutil, subprocess, sys
 import urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -21,10 +21,13 @@ LISTELER = [  # README'lerinden GitHub bağlantısı toplanan listeler
     "ComposioHQ/awesome-claude-skills", "ComposioHQ/awesome-claude-plugins",
     "hesreallyhim/awesome-claude-code", "GetBindu/awesome-claude-code-and-skills",
     "skillcreatorai/Awesome-Agent-Skills", "gmh5225/awesome-skills",
+    "clnt2021/awesome-agent-extensions", "wanikua/agent-skills-index",
 ]
 TOPLU = [HAM + "/Chat2AnyLLM/awesome-repo-configs/main/" + f
          for f in ("skill_repos.json", "plugin_repos.json")]
 SITE_HARITASI = "https://claudemarketplaces.com/sitemaps/skills-0.xml"  # /skills/sahip/depo/ad
+ARSIV = HAM + "/majiayu000/claude-skill-registry/HEAD"  # günlük güncellenen skill üst verisi
+KORPUS = HAM + "/lawrence3699/agent-skills-corpus/HEAD/data/metadata.public.jsonl.gz"
 EK = [  # listelerden bağımsız olarak her zaman taranan depolar
     "anthropics/skills", "anthropics/claude-plugins-official", "anthropics/claude-code",
     "anthropics/knowledge-work-plugins", "anthropics/financial-services",
@@ -79,6 +82,56 @@ def depolari_topla():
     except (urllib.error.URLError, OSError) as e:
         print(f"uyarı: claudemarketplaces.com okunamadı ({e})", file=sys.stderr)
     return secili, hepsi | secili
+
+
+def arsiv_indir(kok, paralel):
+    """Skill üst verisi arşivini, veri setini ve arşivin engel listesini indirir."""
+    d = kok / "arsiv"
+    d.mkdir(exist_ok=True)
+    manifest = json.loads(getir(ARSIV + "/registry-manifest.json"))
+
+    def parca(p):
+        hedef = d / (p["id"] + ".json.gz")
+        for _ in range(3):
+            if hedef.exists() and hashlib.sha256(gzip.decompress(hedef.read_bytes())).hexdigest() == p["sha256"]:
+                return True
+            hedef.write_bytes(getir(f"{ARSIV}/{p['gzip_path']}"))
+        hedef.unlink()
+        return False
+    with ThreadPoolExecutor(paralel) as h:
+        eksik = list(h.map(parca, manifest["shards"])).count(False)
+    if eksik:
+        print(f"uyarı: arşivin {eksik} parçası doğrulanamadı, atlandı", file=sys.stderr)
+    (d / "engel.json").write_bytes(getir(ARSIV + "/sources/security_blocklist.json"))
+    (d / "korpus.jsonl.gz").write_bytes(getir(KORPUS, 180))
+
+
+def arsiv_oku(kok):
+    """(ad, açıklama, depo, yol, yıldız) kayıtları; yalnız GitHub kaynakları."""
+    def yol_coz(y):
+        y = str(y or "").strip("/")
+        return re.sub(r"(^|/)SKILL\.md$", "", y, flags=re.I)
+    for f in sorted((kok / "arsiv").glob("??.json.gz")):
+        veri = json.loads(gzip.decompress(f.read_bytes()))
+        for k in veri if isinstance(veri, list) else veri["skills"]:
+            depo, yol = sade(str(k.get("repo") or "")), yol_coz(k.get("path"))
+            if re.fullmatch(r"[\w-]+/[\w.-]+", depo) and "github.com" in str(k.get("source_url") or "github.com"):
+                # arşiv, çakışan adlara sahip/depo eki koyuyor; klasör adı asıl ada daha yakın
+                yield (yol or depo).rsplit("/", 1)[-1], k.get("description"), depo, yol, k.get("stars") or 0
+    f = kok / "arsiv" / "korpus.jsonl.gz"
+    if f.exists():
+        with gzip.open(f, "rt", encoding="utf-8") as g:
+            for satir in g:
+                k = json.loads(satir)
+                if k["platform"] == "github":
+                    yol = yol_coz(k["path"])
+                    yield (k.get("frontmatter_name") or (yol or k["repo"]).rsplit("/", 1)[-1],
+                           k.get("frontmatter_description"), sade(k["repo"]), yol, k.get("stars") or 0)
+
+
+def engelliler(kok):
+    f = kok / "arsiv" / "engel.json"
+    return {sade(x["repo"]) for x in json.loads(f.read_text())["blocked_repos"]} if f.exists() else set()
 
 
 def manifest_indir(depo, kok):
@@ -158,11 +211,29 @@ def kaynak_coz(kaynak, market_deposu, kok=""):
     return m.group(1).lower(), str(kaynak.get("path") or "").strip("./"), kaynak.get("sha")
 
 
-def plugin_paketle(kok, dizin):
+def plugin_depolari(kok):
+    """Marketlerdeki plugin'lerin kaynak depoları (içlerindeki skill'ler de taranır)."""
+    sonuc = set()
+    for f in (kok / "mk").glob("*.json"):
+        depo = f.stem.replace("__", "/", 1)
+        sonuc.add(depo)
+        try:
+            for p in json.loads(f.read_text("utf-8-sig"))["plugins"]:
+                c = kaynak_coz(p.get("source"), depo)
+                if c:
+                    sonuc.add(c[0])
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+    return sonuc
+
+
+def plugin_paketle(kok, dizin, engel, yildiz):
     kayitlar, toplam = {}, 0
 
     def ekle(ad, acik, market, depo, coz, guven, kategori=None):
         nonlocal toplam
+        if depo in engel or (coz and coz[0] in engel):
+            return
         toplam += 1
         anahtar = (coz[0], coz[1], ad.lower()) if coz else (depo, market, ad.lower())
         eski = kayitlar.get(anahtar)
@@ -173,7 +244,8 @@ def plugin_paketle(kok, dizin):
         kayitlar[anahtar] = {k: v for k, v in dict(
             n=ad, d=kisalt(acik), m=market, r=depo, g=guven, c=kategori, k=1,
             s=coz[0] if coz else None, p=coz[1] if coz else None,
-            h=coz[2] if coz else None).items() if v or k in "dk"}
+            h=coz[2] if coz else None,
+            y=yildiz.get(coz[0] if coz else depo)).items() if v or k in "dk"}
 
     for p in dizin:  # önce Anthropic dizini: aynı plugin'de bu kayıt kazanır
         ekle(p["name"], p.get("description"), p["marketplaceName"], "",
@@ -199,16 +271,31 @@ def plugin_paketle(kok, dizin):
     return list(kayitlar.values()), toplam
 
 
-def skill_paketle(kok, secili):
-    kayitlar, toplam = {}, 0
+def skill_paketle(kok, secili, engel, yildiz):
+    kayitlar, toplam, taranan = {}, 0, set()
+
+    def ekle(ad, acik, depo, yol):
+        nonlocal toplam
+        toplam += 1
+        ad, acik = kisalt(ad, 80), kisalt(acik)
+        anahtar = (ad.lower(), acik.lower()[:160])
+        if anahtar in kayitlar:
+            kayitlar[anahtar]["k"] += 1
+            return
+        guven = ("anthropic" if depo.startswith("anthropics/")
+                 else "liste" if depo in secili else "topluluk")
+        k = kayitlar[anahtar] = dict(n=ad, d=acik, r=depo, p=yol, g=guven, k=1)
+        if yildiz.get(depo):
+            k["y"] = yildiz[depo]
 
     def sira(d):
         depo = d.name.replace("__", "/", 1)
         return (not depo.startswith("anthropics/"), depo not in secili, depo)
     for d in sorted((x for x in (kok / "sk").iterdir() if (x / ".ok").exists()), key=sira):
         depo = d.name.replace("__", "/", 1)
-        guven = ("anthropic" if depo.startswith("anthropics/")
-                 else "liste" if depo in secili else "topluluk")
+        taranan.add(depo)
+        if depo in engel:
+            continue
         for kokdizin, alt, dosyalar in os.walk(d):
             alt.sort()
             f = Path(kokdizin, "SKILL.md")
@@ -217,14 +304,13 @@ def skill_paketle(kok, secili):
             b = on_bilgi(f.read_text("utf-8", "replace"))
             yol = f.parent.relative_to(d).as_posix()
             yol = "" if yol == "." else yol
-            ad = b.get("name") or (yol or depo).rsplit("/", 1)[-1]
-            acik = kisalt(b.get("description"))
-            toplam += 1
-            anahtar = (ad.lower(), acik.lower()[:160])
-            if anahtar in kayitlar:
-                kayitlar[anahtar]["k"] += 1
-            else:
-                kayitlar[anahtar] = dict(n=kisalt(ad, 80), d=acik, r=depo, p=yol, g=guven, k=1)
+            ekle(b.get("name") or (yol or depo).rsplit("/", 1)[-1], b.get("description"), depo, yol)
+    # Arşiv kayıtları: kendi taradığımız depolarda bizim sonucumuz günceldir, onlar atlanır.
+    gorulen = set()
+    for ad, acik, depo, yol, _ in arsiv_oku(kok):
+        if acik and depo not in taranan and depo not in engel and (depo, yol) not in gorulen:
+            gorulen.add((depo, yol))
+            ekle(ad, acik, depo, yol)
     return list(kayitlar.values()), toplam
 
 
@@ -254,13 +340,20 @@ def main():
     else:
         secili, hepsi = depolari_topla()
         liste.write_text(json.dumps([sorted(secili), sorted(hepsi)]))
-    print(f"kaynak depo: {len(hepsi)} (küratörlü listelerden: {len(secili)})")
+        arsiv_indir(kok, o.paralel)
+    engel, yildiz = engelliler(kok), {}
+    for _, _, depo, _, y in arsiv_oku(kok):
+        yildiz[depo] = max(y, yildiz.get(depo, 0))
+
+    def calistir(ad, islev, depolar):
+        with ThreadPoolExecutor(o.paralel) as h:
+            print(ad, dict(collections.Counter(h.map(lambda d: islev(d, kok), sorted(depolar)[:o.sinir]))))
 
     if not o.paketle:
-        depolar = sorted(hepsi)[:o.sinir]
-        for ad, islev in (("manifest", manifest_indir), ("skill", skill_indir)):
-            with ThreadPoolExecutor(o.paralel) as h:
-                print(ad, dict(collections.Counter(h.map(lambda d: islev(d, kok), depolar))))
+        calistir("manifest", manifest_indir, (hepsi | set(yildiz)) - engel)
+    kaynak = plugin_depolari(kok)
+    if not o.paketle:
+        calistir("skill", skill_indir, (hepsi | kaynak) - engel)
 
     try:
         cikti = subprocess.run(["claude", "plugin", "list", "--available", "--json"],
@@ -270,13 +363,13 @@ def main():
     except (OSError, subprocess.SubprocessError, ValueError, KeyError) as e:
         sys.exit(f"Anthropic plugin dizini okunamadı ({e}); eski katalog korunuyor.")
 
-    pluginler, pt = plugin_paketle(kok, dizin)
-    skiller, st = skill_paketle(kok, secili)
-    ozet = dict(tarih=datetime.date.today().isoformat(), kaynak_depo=len(hepsi),
+    pluginler, pt = plugin_paketle(kok, dizin, engel, yildiz)
+    skiller, st = skill_paketle(kok, secili, engel, yildiz)
+    ozet = dict(tarih=datetime.date.today().isoformat(), kaynak_depo=len(hepsi | set(yildiz) | kaynak),
                 plugin=len(pluginler), plugin_ham=pt, skill=len(skiller), skill_ham=st,
                 anthropic_dizini=len(dizin),
                 market=len(list((kok / "mk").glob("*.json"))),
-                skill_deposu=sum(1 for _ in (kok / "sk").glob("*/.ok")))
+                skill_deposu=len({k["r"] for k in skiller}), engelli_depo=len(engel))
     print(json.dumps(ozet, ensure_ascii=False, indent=1))
     if o.sinir:
         return print("deneme: veri dosyaları yazılmadı")

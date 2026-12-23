@@ -26,7 +26,7 @@ Aynı `ad@market` kimliği birden çok depoda varsa `incele` ve `kur` durur; `--
 
 1. **İhtiyacı anla.** İstek boşsa ya da "bu projeye ne lazım" ise önce depoya bak (diller, çerçeveler, test, CI). Proje de boşsa ne yapmak istediğini tek soruyla sor.
 2. **Ara.** Kataloğun çoğu İngilizce, sorguyu İngilizceye çevir. 2-4 anahtar kelime yeterli; sonuç zayıfsa eş anlamlılarla bir iki kez daha dene.
-3. **Ele.** En çok 3 aday sun. Zaten yüklü olan ya da Claude'un kendiliğinden iyi yaptığı işe skill önerme; her kurulum bağlam harcar. Yakın adaylarda güven sırası: `anthropic`, `dizin`, `liste`, `topluluk`.
+3. **Ele.** En çok 3 aday sun. Zaten yüklü olan ya da Claude'un kendiliğinden iyi yaptığı işe skill önerme; her kurulum bağlam harcar. Yakın adaylarda güven sırası: `anthropic`, `dizin`, `liste`, `topluluk`. Yıldız sayısı deponundur, skill'in kalitesini kanıtlamaz.
 4. **İncele.** Önerdiğin adayı kurmadan önce `incele` ile çalıştır. Kullanıcıya kaynağı, güven etiketini, lisansı, hook/MCP/betik içerip içermediğini ve bulguları söyle.
 5. **Onay al, kur.** Hangi bileşenin kurulacağını adıyla sor, onay gelmeden `kur` çalıştırma. Kurulumdan sonra yeni oturum gerektiğini ve değişikliğin commit edilmesi gerektiğini belirt.
 
@@ -39,4 +39,4 @@ Aynı `ad@market` kimliği birden çok depoda varsa `incele` ve `kur` durur; `--
 
 ## Kataloğu yenileme
 
-Yalnız istenirse: `python3 .claude/skills/asistan/scripts/katalog_olustur.py --onbellek <proje dışında bir klasör>`. Binlerce depo tarar; uzun sürer ve birkaç GB geçici disk ister. Arka planda çalıştır.
+Yalnız istenirse: `python3 .claude/skills/asistan/scripts/katalog_olustur.py --onbellek <proje dışında bir klasör>`. On binlerce depo tarar; bir saati bulabilir ve yaklaşık 10 GB geçici disk ister. Arka planda çalıştır.
