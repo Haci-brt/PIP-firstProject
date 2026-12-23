@@ -1,11 +1,12 @@
 {
  "tarih": "2026-12-23",
- "kaynak_depo": 12743,
- "plugin": 35195,
- "plugin_ham": 39389,
- "skill": 197734,
- "skill_ham": 336066,
+ "kaynak_depo": 44226,
+ "plugin": 54898,
+ "plugin_ham": 59320,
+ "skill": 626621,
+ "skill_ham": 1218577,
  "anthropic_dizini": 6866,
- "market": 8140,
- "skill_deposu": 10984
+ "market": 12362,
+ "skill_deposu": 41065,
+ "engelli_depo": 10
 }
