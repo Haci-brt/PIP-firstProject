@@ -37,6 +37,11 @@ EK = [  # listelerden bağımsız olarak her zaman taranan depolar
     "jeremylongshore/claude-code-plugins-plus-skills",
     "voltagent/awesome-claude-code-subagents",
 ]
+DERLEME = {  # başkalarının skill'lerini kopyalayan depolar: asıl kaynak varsa o tercih edilir
+    "davila7/claude-code-templates", "sickn33/agentic-awesome-skills",
+    "jeremylongshore/claude-code-plugins-plus-skills", "aiskillstore/marketplace",
+    "composiohq/awesome-claude-skills", "majiayu000/claude-skill-registry-data",
+}
 DEPO = re.compile(r"(?:github\.com|officialskills\.sh)/([A-Za-z0-9][\w-]*/[\w.-]+)")
 SAHTE = {"sponsors", "orgs", "topics", "features", "user-attachments", "marketplace",
          "apps", "settings", "about", "login", "search"}
@@ -175,6 +180,13 @@ def skill_indir(depo, kok):
 
 # ---------------------------------------------------------------- paketleme
 
+def oncelik(depo, secili, yildiz):
+    """Kopyalarda hangi deponun kaydı kalsın: bilinen asıl depolar, sonra çok yıldızlılar."""
+    ek = [sade(d) for d in EK if sade(d) not in DERLEME]
+    return (ek.index(depo) if depo in ek else len(ek), not depo.startswith("anthropics/"),
+            depo in DERLEME, depo not in secili, -yildiz.get(depo, 0), depo)
+
+
 def on_bilgi(metin):
     """SKILL.md başlığından name/description okur (YAML'ın gereken alt kümesi)."""
     m = re.match(r"\ufeff?\s*---\s*\r?\n(.*?)\r?\n---", metin, re.S)
@@ -251,7 +263,7 @@ def plugin_paketle(kok, dizin, engel, yildiz):
         ekle(p["name"], p.get("description"), p["marketplaceName"], "",
              kaynak_coz(p.get("source"), ""), "dizin")
     dosyalar = sorted((kok / "mk").glob("*.json"),
-                      key=lambda f: (not f.name.startswith("anthropics__"), f.name))
+                      key=lambda f: oncelik(f.stem.replace("__", "/", 1), (), yildiz))
     for f in dosyalar:
         depo = f.stem.replace("__", "/", 1)
         try:
@@ -289,8 +301,7 @@ def skill_paketle(kok, secili, engel, yildiz):
             k["y"] = yildiz[depo]
 
     def sira(d):
-        depo = d.name.replace("__", "/", 1)
-        return (not depo.startswith("anthropics/"), depo not in secili, depo)
+        return oncelik(d.name.replace("__", "/", 1), secili, yildiz)
     for d in sorted((x for x in (kok / "sk").iterdir() if (x / ".ok").exists()), key=sira):
         depo = d.name.replace("__", "/", 1)
         taranan.add(depo)
@@ -307,7 +318,7 @@ def skill_paketle(kok, secili, engel, yildiz):
             ekle(b.get("name") or (yol or depo).rsplit("/", 1)[-1], b.get("description"), depo, yol)
     # Arşiv kayıtları: kendi taradığımız depolarda bizim sonucumuz günceldir, onlar atlanır.
     gorulen = set()
-    for ad, acik, depo, yol, _ in arsiv_oku(kok):
+    for ad, acik, depo, yol, _ in sorted(arsiv_oku(kok), key=lambda k: (k[2] in DERLEME, -k[4], k[2], k[3])):
         if acik and depo not in taranan and depo not in engel and (depo, yol) not in gorulen:
             gorulen.add((depo, yol))
             ekle(ad, acik, depo, yol)
