@@ -352,6 +352,10 @@ def main():
         secili, hepsi = depolari_topla()
         liste.write_text(json.dumps([sorted(secili), sorted(hepsi)]))
         arsiv_indir(kok, o.paralel)
+    if (kok / "kesif.json").exists():  # market_kesfet.py çıktısı
+        hepsi_market = set(json.loads((kok / "kesif.json").read_text())["depolar"])
+    else:
+        hepsi_market = set()
     engel, yildiz = engelliler(kok), {}
     for _, _, depo, _, y in arsiv_oku(kok):
         yildiz[depo] = max(y, yildiz.get(depo, 0))
@@ -361,7 +365,7 @@ def main():
             print(ad, dict(collections.Counter(h.map(lambda d: islev(d, kok), sorted(depolar)[:o.sinir]))))
 
     if not o.paketle:
-        calistir("manifest", manifest_indir, (hepsi | set(yildiz)) - engel)
+        calistir("manifest", manifest_indir, (hepsi | set(yildiz) | hepsi_market) - engel)
     kaynak = plugin_depolari(kok)
     if not o.paketle:
         calistir("skill", skill_indir, (hepsi | kaynak) - engel)
