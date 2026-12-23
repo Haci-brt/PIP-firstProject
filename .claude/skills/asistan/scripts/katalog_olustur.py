@@ -41,7 +41,9 @@ DERLEME = {  # başkalarının skill'lerini kopyalayan depolar: asıl kaynak var
     "davila7/claude-code-templates", "sickn33/agentic-awesome-skills",
     "jeremylongshore/claude-code-plugins-plus-skills", "aiskillstore/marketplace",
     "composiohq/awesome-claude-skills", "majiayu000/claude-skill-registry-data",
+    "sickn33/antigravity-awesome-skills", "modbender/skill-library-mcp",
 }
+KAPANAN = {"anthropics/claude-plugins-community"}  # kapatılıyor, plugin'leri yüklenmeyebilir
 DEPO = re.compile(r"(?:github\.com|officialskills\.sh)/([A-Za-z0-9][\w-]*/[\w.-]+)")
 SAHTE = {"sponsors", "orgs", "topics", "features", "user-attachments", "marketplace",
          "apps", "settings", "about", "login", "search"}
@@ -274,11 +276,14 @@ def plugin_paketle(kok, dizin, engel, yildiz):
             continue
         if not isinstance(liste, list) or not isinstance(ad, str):
             continue
-        guven = "anthropic" if depo.startswith("anthropics/") else "topluluk"
+        if depo in KAPANAN:
+            continue
         for p in liste:
             if isinstance(p, dict) and isinstance(p.get("name"), str):
-                ekle(p["name"], p.get("description"), ad, depo,
-                     kaynak_coz(p.get("source"), depo, ust), guven,
+                coz = kaynak_coz(p.get("source"), depo, ust)
+                guven = ("topluluk" if not depo.startswith("anthropics/")
+                         else "anthropic" if coz and coz[0].startswith("anthropics/") else "liste")
+                ekle(p["name"], p.get("description"), ad, depo, coz, guven,
                      p.get("category") if isinstance(p.get("category"), str) else None)
     return list(kayitlar.values()), toplam
 
