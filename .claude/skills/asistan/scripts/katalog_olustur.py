@@ -44,6 +44,12 @@ DERLEME = {  # başkalarının skill'lerini kopyalayan depolar: asıl kaynak var
     "sickn33/antigravity-awesome-skills", "modbender/skill-library-mcp",
 }
 KAPANAN = {"anthropics/claude-plugins-community"}  # kapatılıyor, plugin'leri yüklenmeyebilir
+# Claude Code bu market adlarını yalnız anthropics/ depolarından kabul eder (denendi); başkasınınki kurulamaz.
+AYRILMIS = set("""agent-skills anthropic-agent-skills anthropic-marketplace anthropic-plugin-directory
+anthropic-plugins claude-code-marketplace claude-code-plugins claude-community claude-for-financial-services
+claude-for-legal claude-market-place claude-marketplace claude-plugins claude-plugins-community
+claude-plugins-marketplace claude-plugins-official financial-services-plugins first-party-plugins healthcare
+knowledge-work-plugins life-sciences official-claude-plugins""".split())
 DEPO = re.compile(r"(?:github\.com|officialskills\.sh)/([A-Za-z0-9][\w-]*/[\w.-]+)")
 SAHTE = {"sponsors", "orgs", "topics", "features", "user-attachments", "marketplace",
          "apps", "settings", "about", "login", "search"}
@@ -276,7 +282,7 @@ def plugin_paketle(kok, dizin, engel, yildiz):
             continue
         if not isinstance(liste, list) or not isinstance(ad, str):
             continue
-        if depo in KAPANAN:
+        if depo in KAPANAN or (ad in AYRILMIS and not depo.startswith("anthropics/")):
             continue
         for p in liste:
             if isinstance(p, dict) and isinstance(p.get("name"), str):
@@ -285,6 +291,12 @@ def plugin_paketle(kok, dizin, engel, yildiz):
                          else "anthropic" if coz and coz[0].startswith("anthropics/") else "liste")
                 ekle(p["name"], p.get("description"), ad, depo, coz, guven,
                      p.get("category") if isinstance(p.get("category"), str) else None)
+    sayi = collections.defaultdict(set)
+    for k in kayitlar.values():
+        sayi[k["n"], k["m"]].add(k.get("r"))
+    for k in kayitlar.values():
+        if k.get("r") and len(sayi[k["n"], k["m"]]) > 1:
+            k["x"] = 1  # ad@market tek başına yetmiyor; kimliğe depo eklenir
     return list(kayitlar.values()), toplam
 
 

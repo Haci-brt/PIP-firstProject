@@ -19,7 +19,7 @@ Kullanıcının dilinde, kısa ve jargonsuz yanıt ver. Komutlar bu deponun kök
 | `K kur --temel KİMLİK …` | Seti kurar; `--temel` Superpowers'ı ekler, kuruluysa atlar |
 | `K kaldir KİMLİK` / `K kurulu` / `K ozet` | Kaldır / kurulanlar / katalog sayıları |
 
-Proje başka bir klasördeyse alt komuttan önce `--proje KLASÖR` ekle. Aynı `ad@market` birden çok depodaysa `--depo sahip/depo` ile seç.
+Proje başka bir klasördeyse alt komuttan önce `--proje KLASÖR` ekle. Kimliği `ara` çıktısındaki gibi aynen yaz; `ad@market#sahip/depo` biçimindekiler aynı adı taşıyan başka marketler olduğu için depoyla birlikte verilir.
 
 ## Hangi mod?
 

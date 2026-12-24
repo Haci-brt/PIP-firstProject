@@ -55,7 +55,9 @@ def satirlar(tur):
 
 
 def kimlik(k):
-    return f"{k['n']}@{k['m']}" if k["tur"] == "plugin" else f"{k['r']}:{k['p']}"
+    if k["tur"] == "skill":
+        return f"{k['r']}:{k['p']}"
+    return f"{k['n']}@{k['m']}" + (f"#{k['r']}" if k.get("x") else "")  # x: ad@market birden çok depoda
 
 
 HEDEF = None  # --proje ile verilen klasör
@@ -163,7 +165,7 @@ def ara(o):
         print(json.dumps(cikti, ensure_ascii=False, indent=1))
 
 
-def bul(kimlikler, depo=None):
+def bul(kimlikler):
     """Kimlikleri tek geçişte çözer -> {kimlik: kayıt ya da hata metni}."""
     istenen = {"skill": {}, "plugin": {}}
     sonuc = {}
@@ -172,7 +174,7 @@ def bul(kimlikler, depo=None):
         if m:
             istenen["skill"][kim] = '"r":' + json.dumps(m.group(1)).lower()
         elif "@" in kim:
-            istenen["plugin"][kim] = '"n":' + json.dumps(kim.rsplit("@", 1)[0], ensure_ascii=False).lower()
+            istenen["plugin"][kim] = '"n":' + json.dumps(kim.split("#")[0].rsplit("@", 1)[0], ensure_ascii=False).lower()
         else:
             sonuc[kim] = "kimlik 'ad@market' ya da 'sahip/depo:yol' biçiminde olmalı; önce 'ara' kullan"
     for tur, ist in istenen.items():
@@ -181,19 +183,18 @@ def bul(kimlikler, depo=None):
             kucuk = satir.lower()
             if any(t in kucuk for t in ist.values()):
                 k = dict(json.loads(satir), tur=tur)
-                if kimlik(k) in es and (not depo or k.get("r") == depo.lower()):
-                    es[kimlik(k)].append(k)
+                for kim in {kimlik(k), kimlik(k).split("#")[0]} & es.keys():
+                    es[kim].append(k)
         for kim, l in es.items():
-            sonuc[kim] = l[0] if len(l) == 1 else f"katalogda yok: {kim}" if not l else (
-                "aynı kimlik birden çok depoda var, --depo ile birini seç:\n  "
-                + "\n  ".join(sorted({k.get("r") or DIZIN for k in l})))
+            sonuc[kim] = l[0] if len({kimlik(k) for k in l}) == 1 else f"katalogda yok: {kim}" if not l else (
+                "aynı ad birden çok depoda var, tam kimliği yaz:\n  " + "\n  ".join(sorted(map(kimlik, l))))
     return sonuc
 
 
 def her_biri(o, kimlikler, islev):
     """İşlevi her kimlik için çalıştırır; birinin hatası diğerlerini durdurmaz."""
     kimlikler, hatalar = list(dict.fromkeys(kimlikler)), {}
-    kayitlar = bul(kimlikler, o.depo)
+    kayitlar = bul(kimlikler)
     for i, kim in enumerate(kimlikler):
         if i:
             print("\n" + "=" * 60 + "\n")
@@ -435,7 +436,7 @@ def kur_tek(k, kisa, kabul, bilinen):
                 if m.get("name") == k["m"] and str(m.get("repo", "")).lower() != k["r"]:
                     dur(f"'{k['m']}' adlı başka bir market zaten ekli: {m.get('repo') or m.get('source')}")
             claude("marketplace", "add", k["r"], "--scope", "project")
-        claude("install", kimlik(k), "--scope", "project")
+        claude("install", f"{k['n']}@{k['m']}", "--scope", "project")
     kilit[kimlik(k)] = kayit
     kilit_yaz(f, kilit)
     print(f"\nKURULDU: {kimlik(k)} -> {kayit.get('klasor', '.claude/settings.json')}")
@@ -448,7 +449,7 @@ def kaldir(o):
         dur("bu araçla kurulmuş böyle bir kayıt yok" if not es else "birden çok eşleşme: " + ", ".join(es))
     v = kilit[es[0]]
     if v["tur"] == "plugin":
-        claude("uninstall", es[0], "--scope", "project", "-y")
+        claude("uninstall", es[0].split("#")[0], "--scope", "project", "-y")
     else:
         kok = (proje() / ".claude" / "skills").resolve()
         yer = (proje() / v["klasor"]).resolve()
@@ -488,8 +489,6 @@ def main():
     for ad, f in (("incele", incele), ("kur", kur), ("kaldir", kaldir)):
         p = alt.add_parser(ad)
         p.add_argument("kimlik", nargs={"kaldir": None, "incele": "+", "kur": "*"}[ad])
-        if ad != "kaldir":
-            p.add_argument("--depo", help="aynı kimlik birden çok depodaysa: sahip/depo")
         if ad == "incele":
             p.add_argument("--dosya", help="içeriği de göster, ör. SKILL.md")
         if ad == "kur":
