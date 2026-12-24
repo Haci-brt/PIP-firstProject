@@ -385,7 +385,7 @@ def main():
 
     pluginler, pt = plugin_paketle(kok, dizin, engel, yildiz)
     skiller, st = skill_paketle(kok, secili, engel, yildiz)
-    ozet = dict(tarih=datetime.date.today().isoformat(), kaynak_depo=len(hepsi | set(yildiz) | kaynak),
+    ozet = dict(tarih=datetime.date.today().isoformat(),
                 plugin=len(pluginler), plugin_ham=pt, skill=len(skiller), skill_ham=st,
                 anthropic_dizini=len(dizin),
                 market=len(list((kok / "mk").glob("*.json"))),
